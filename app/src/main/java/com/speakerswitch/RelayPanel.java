@@ -7,6 +7,7 @@ import android.bluetooth.le.*;
 import android.content.pm.PackageManager;
 import android.os.*;
 import android.widget.*;
+import android.view.Gravity;
 import java.io.IOException;
 import java.util.*;
 
@@ -41,34 +42,33 @@ final class RelayPanel {
             keys.load(null);
             if (keys.containsAlias("speaker_outlet_key")) keys.deleteEntry("speaker_outlet_key");
         } catch (Exception ignored) { }
-        TextView title = new TextView(a);
-        title.setText("House Speakers • Bluetooth");
-        title.setTextColor(-1);
-        title.setTextSize(22);
-        layout.addView(title);
         status = new TextView(a);
         status.setTextColor(-1);
-        layout.addView(status);
+        status.setGravity(Gravity.CENTER);
+        layout.addView(status, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout buttons = new LinearLayout(a);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         on = new Button(a);
-        on.setText("Relay ON");
+        on.setText("System On");
+        on.setAllCaps(false);
         off = new Button(a);
-        off.setText("Relay OFF");
+        off.setText("System Off");
+        off.setAllCaps(false);
         buttons.addView(on, new LinearLayout.LayoutParams(0, -2, 1));
         buttons.addView(off, new LinearLayout.LayoutParams(0, -2, 1));
         layout.addView(buttons, new LinearLayout.LayoutParams(-1, -2));
         connect = new Button(a);
+        connect.setAllCaps(false);
         layout.addView(connect, new LinearLayout.LayoutParams(-1, -2));
         connect.setOnClickListener(v -> {
             if (device != null || scanning) {
                 close();
-                render("Disconnected; relay state unknown.");
+                render("Disconnected; state unknown");
             } else find();
         });
         on.setOnClickListener(v -> send(true));
         off.setOnClickListener(v -> send(false));
-        render("Connect the LC Technology single-channel relay.");
+        render("Disconnected; state unknown");
     }
 
     boolean usesDevice(BluetoothDevice d) {
@@ -84,7 +84,7 @@ final class RelayPanel {
         on.setEnabled(ready && !busy);
         off.setEnabled(ready && !busy);
         connect.setText(scanning ? "Cancel relay scan" : device != null ?
-                "Disconnect single-channel relay" : "Connect single-channel relay");
+                "Disconnect System Relay" : "Connect System Relay");
     }
 
     private boolean permitted() {
