@@ -79,7 +79,7 @@ final class RelayPanel {
         status.setText(message);
         on.setEnabled(ready && !busy);
         off.setEnabled(ready && !busy);
-        connect.setText(device != null ? "Disconnect System Relay" : "Connect System Relay");
+        connect.setText(device != null ? "Disconnect System Relay" : "Connect DSD Tech");
     }
 
     private boolean permitted() {
