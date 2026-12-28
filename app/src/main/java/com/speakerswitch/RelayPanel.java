@@ -1,6 +1,7 @@
 package com.speakerswitch;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import android.content.pm.PackageManager;
@@ -10,7 +11,7 @@ import android.widget.*;
 import android.view.Gravity;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Locale;
+import java.util.Comparator;
 import java.util.UUID;
 
 final class RelayPanel {
@@ -90,17 +91,11 @@ final class RelayPanel {
         else render("Nearby devices permission is required.");
     }
 
-    private static String normalized(String name) {
-        return name == null ? "" : name.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
-    }
-
-    private static boolean designated(String name) {
-        String n = normalized(name);
-        return n.equals("SYSTEMRELAY") || n.equals("HOUSESTEREOSYSTEMRELAY");
-    }
-
-    private static boolean lcTechnology(String name) {
-        return normalized(name).startsWith("LCTECH");
+    private static String displayName(BluetoothDevice d) {
+        String alias = d.getAlias();
+        String name = d.getName();
+        if (alias != null && !alias.isEmpty()) return alias;
+        return name != null && !name.isEmpty() ? name : "Unknown device";
     }
 
     private void find() {
@@ -113,21 +108,29 @@ final class RelayPanel {
             return;
         }
         try {
-            ArrayList<BluetoothDevice> designated = new ArrayList<>();
-            ArrayList<BluetoothDevice> lc = new ArrayList<>();
+            ArrayList<BluetoothDevice> paired = new ArrayList<>();
             for (BluetoothDevice d : a.adapter.getBondedDevices()) {
-                if (isMainRelay(d) || d.getType() == BluetoothDevice.DEVICE_TYPE_LE) continue;
-                String alias = d.getAlias();
-                String name = d.getName();
-                if (designated(alias) || designated(name)) designated.add(d);
-                else if (lcTechnology(alias) || lcTechnology(name)) lc.add(d);
+                if (!isMainRelay(d) && d.getType() != BluetoothDevice.DEVICE_TYPE_LE) paired.add(d);
             }
-            // An explicit device name/alias takes priority. Never connect to an
-            // arbitrary paired device or silently pick between multiple relays.
-            if (designated.size() == 1) link(designated.get(0));
-            else if (designated.isEmpty() && lc.size() == 1) link(lc.get(0));
-            else render("Pair and rename the LC relay to System Relay in Bluetooth settings.");
-        } catch (Exception e) { fail("Could not connect to paired system relay."); }
+            if (paired.isEmpty()) {
+                render("No paired Bluetooth serial devices. Pair the system relay in Bluetooth settings.");
+                return;
+            }
+            paired.sort(Comparator.comparing(RelayPanel::displayName, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(BluetoothDevice::getAddress));
+            String[] names = new String[paired.size()];
+            for (int i = 0; i < names.length; i++) {
+                BluetoothDevice d = paired.get(i);
+                names[i] = displayName(d) + "\n" + d.getAddress();
+            }
+            new AlertDialog.Builder(a)
+                    .setTitle("Paired Bluetooth devices")
+                    .setItems(names, (dialog, which) -> link(paired.get(which)))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+        } catch (Exception e) {
+            fail("Could not list paired Bluetooth devices.");
+        }
     }
 
     private void link(BluetoothDevice d) {
