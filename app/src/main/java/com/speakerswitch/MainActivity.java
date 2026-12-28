@@ -1,12 +1,12 @@
 package com.speakerswitch;
-import android.app.*; import android.os.*; import android.bluetooth.*; import android.bluetooth.le.*; import android.content.pm.PackageManager; import android.graphics.Color; import android.view.*; import android.widget.*; import java.util.*;
+import android.app.*; import android.os.*; import android.bluetooth.*; import android.bluetooth.le.*; import android.content.pm.PackageManager; import android.view.*; import android.widget.*; import java.util.*;
 public class MainActivity extends Activity {
  final Handler h=new Handler(Looper.getMainLooper());
  static final String ADDRESS_PREFS="relay_addresses", ROOM_ADDRESS="dsd_tech_address";
  private String rememberedRoomAddress="";
  private final Runnable scanDeadline=()->{if(this.scanning){stopScan();choose();}};
  final UUID service=UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb"), characteristic=UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb");
- BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target; Boolean last=null; int channel; TextView status; Button power,connect; android.graphics.drawable.Drawable connectedRoomBackground,disconnectedRoomBackground; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
+ BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target; Boolean last=null; int channel; TextView status; Button power,connect; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
  final Runnable timeout=()->fail("Bluetooth operation timed out; relay state unknown");
  @Override public void onCreate(Bundle b) {
   super.onCreate(b);
@@ -36,11 +36,6 @@ public class MainActivity extends Activity {
   status.setMinHeight(dp(32));
   rooms.addView(status,new LinearLayout.LayoutParams(-1,-2));
   power=new Button(this);
-  connectedRoomBackground=power.getBackground();
-  android.graphics.drawable.GradientDrawable gray=new android.graphics.drawable.GradientDrawable();
-  gray.setColor(0xff555555);
-  gray.setCornerRadius(dp(6));
-  disconnectedRoomBackground=new android.graphics.drawable.InsetDrawable(gray,dp(4),dp(6),dp(4),dp(6));
   power.setTextSize(24);
   power.setAllCaps(false);
   power.setMinHeight(dp(100));
@@ -104,7 +99,7 @@ public class MainActivity extends Activity {
   }
  }
 
- void render(String s){status.setText(s); power.setEnabled(ch!=null&&!busy); String room=last==null||last?"Living Room":"Bedroom"; String subtitle=last==null||last?"Connected to Bedroom":"Connected to Living Room"; android.text.SpannableString label=new android.text.SpannableString(room+"\n"+subtitle); label.setSpan(new android.text.style.RelativeSizeSpan(0.65f),room.length()+1,label.length(),0); power.setText(label); power.setTextColor(Color.WHITE); if(ch==null){power.setBackgroundTintList(null); power.setBackground(disconnectedRoomBackground);}else{power.setBackground(connectedRoomBackground); power.setBackgroundTintList(android.content.res.ColorStateList.valueOf(last==null?0xff555555:last?0xff167347:0xff993333));} connect.setText(gatt==null?"Connect DSD Tech":"Disconnect"); connect.setEnabled(!scanning); }
+ void render(String s){status.setText(s); power.setEnabled(ch!=null&&!busy); String room=last==null||last?"Living Room":"Bedroom"; String subtitle=last==null||last?"Connected to Bedroom":"Connected to Living Room"; android.text.SpannableString label=new android.text.SpannableString(room+"\n"+subtitle); label.setSpan(new android.text.style.RelativeSizeSpan(0.65f),room.length()+1,label.length(),0); power.setText(label); connect.setText(gatt==null?"Connect DSD Tech":"Disconnect"); connect.setEnabled(!scanning); }
  boolean permitted(){return checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED&&checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
  void scan(){
   if(!permitted()){requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_SCAN,android.Manifest.permission.BLUETOOTH_CONNECT},1);return;}
