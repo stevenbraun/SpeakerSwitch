@@ -125,7 +125,7 @@ final class RelayPanel {
         close();
         device = d;
         final int token = generation;
-        render("Connecting to system relay…");
+        render("Connecting to JDY-31-SPP…");
         handler.postDelayed(timeout, 15000);
         try {
             BluetoothSocket s = d.createRfcommSocketToServiceRecord(SPP);
