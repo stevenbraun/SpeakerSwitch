@@ -143,7 +143,7 @@ final class RelayPanel {
                         ready = true;
                         a.getSharedPreferences(MainActivity.ADDRESS_PREFS, 0).edit()
                                 .putString(SYSTEM_ADDRESS, d.getAddress()).apply();
-                        render("Connected; relay state unknown.");
+                        render("Connected");
                     }
                 });
             }, "lc-relay-connect").start();
