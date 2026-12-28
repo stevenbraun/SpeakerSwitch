@@ -5,7 +5,96 @@ public class MainActivity extends Activity {
  final UUID service=UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb"), characteristic=UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb");
  BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target; Boolean last=null; int channel; TextView status; Button power,connect; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
  final Runnable timeout=()->fail("Bluetooth operation timed out; relay state unknown");
- @Override public void onCreate(Bundle b){super.onCreate(b); adapter=getSystemService(BluetoothManager.class).getAdapter(); LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setGravity(Gravity.CENTER); l.setPadding(32,72,32,72); l.setBackgroundColor(0xff101820); TextView title=new TextView(this); title.setText("House Stereo 3.0"); title.setTextSize(32); title.setTextColor(-1); title.setGravity(Gravity.CENTER); l.addView(title,new LinearLayout.LayoutParams(-1,-2)); status=new TextView(this); status.setTextColor(-1); status.setGravity(Gravity.CENTER); l.addView(status,new LinearLayout.LayoutParams(-1,100)); power=new Button(this); power.setTextSize(24); power.setAllCaps(false); l.addView(power,new LinearLayout.LayoutParams(-1,Math.round(100*getResources().getDisplayMetrics().density))); connect=new Button(this); l.addView(connect,new LinearLayout.LayoutParams(-1,100)); relayPanel=new RelayPanel(this,l); ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.addView(l); setContentView(scroll); power.setOnClickListener(v->startBatch()); connect.setOnClickListener(v->{if(gatt!=null){closeLink();render("Disconnected; state unknown");}else scan();}); render("Disconnected"); }
+ @Override public void onCreate(Bundle b) {
+  super.onCreate(b);
+  adapter=getSystemService(BluetoothManager.class).getAdapter();
+  StereoLayout screen=new StereoLayout();
+  screen.setBackgroundColor(0xff101820);
+  screen.setPadding(dp(16),dp(12),dp(16),dp(12));
+  TextView title=new TextView(this);
+  title.setText("House Stereo 3.0");
+  title.setTextSize(32);
+  title.setTextColor(-1);
+  title.setGravity(Gravity.CENTER);
+  screen.addView(title,new ViewGroup.LayoutParams(-1,-2));
+
+  LinearLayout system=new LinearLayout(this);
+  system.setOrientation(LinearLayout.VERTICAL);
+  system.setGravity(Gravity.CENTER_HORIZONTAL);
+  relayPanel=new RelayPanel(this,system);
+  screen.addView(system,new ViewGroup.LayoutParams(-1,-2));
+
+  LinearLayout rooms=new LinearLayout(this);
+  rooms.setOrientation(LinearLayout.VERTICAL);
+  rooms.setGravity(Gravity.CENTER_HORIZONTAL);
+  status=new TextView(this);
+  status.setTextColor(-1);
+  status.setGravity(Gravity.CENTER);
+  status.setMinHeight(dp(32));
+  rooms.addView(status,new LinearLayout.LayoutParams(-1,-2));
+  power=new Button(this);
+  power.setTextSize(24);
+  power.setAllCaps(false);
+  power.setMinHeight(dp(100));
+  rooms.addView(power,new LinearLayout.LayoutParams(-1,-2));
+  connect=new Button(this);
+  connect.setMinHeight(dp(48));
+  rooms.addView(connect,new LinearLayout.LayoutParams(-1,-2));
+  screen.addView(rooms,new ViewGroup.LayoutParams(-1,-2));
+
+  ScrollView scroll=new ScrollView(this);
+  scroll.setFillViewport(true);
+  scroll.setBackgroundColor(0xff101820);
+  scroll.addView(screen,new ScrollView.LayoutParams(-1,-2));
+  scroll.setOnApplyWindowInsetsListener((v,insets)->{
+   android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+   v.setPadding(safe.left,safe.top,safe.right,safe.bottom);
+   return insets;
+  });
+  setContentView(scroll);
+  scroll.requestApplyInsets();
+  power.setOnClickListener(v->startBatch());
+  connect.setOnClickListener(v->{if(gatt!=null){closeLink();render("Disconnected; state unknown");}else scan();});
+  render("Disconnected");
+ }
+
+ private int dp(float size) { return Math.round(size*getResources().getDisplayMetrics().density); }
+
+ // Position groups by the current usable viewport, not by a fixed phone resolution.
+ // If text scaling, a short display, or landscape needs more room, allow scrolling.
+ private final class StereoLayout extends ViewGroup {
+  StereoLayout() { super(MainActivity.this); }
+  @Override protected void onMeasure(int widthSpec,int heightSpec) {
+   int width=MeasureSpec.getSize(widthSpec);
+   int innerWidth=Math.max(0,width-getPaddingLeft()-getPaddingRight());
+   int needed=getPaddingTop()+getPaddingBottom()+2*dp(12);
+   for(int i=0;i<getChildCount();i++) {
+    View child=getChildAt(i);
+    child.measure(MeasureSpec.makeMeasureSpec(innerWidth,MeasureSpec.EXACTLY),
+        MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+    needed+=child.getMeasuredHeight();
+   }
+   setMeasuredDimension(resolveSize(width,widthSpec),resolveSize(needed,heightSpec));
+  }
+  @Override protected void onLayout(boolean changed,int l,int t,int r,int b) {
+   View title=getChildAt(0),system=getChildAt(1),rooms=getChildAt(2);
+   int top=getPaddingTop(),bottom=getHeight()-getPaddingBottom();
+   int height=bottom-top,gap=dp(12);
+   int titleH=title.getMeasuredHeight(),systemH=system.getMeasuredHeight(),roomsH=rooms.getMeasuredHeight();
+   int systemTop=Math.max(top+titleH+gap,
+       Math.min(top+height/3-systemH/2,bottom-roomsH-gap-systemH));
+   int roomsTop=Math.max(systemTop+systemH+gap,
+       Math.min(top+2*height/3-roomsH/2,bottom-roomsH));
+   place(title,top);
+   place(system,systemTop);
+   place(rooms,roomsTop);
+  }
+  private void place(View child,int y) {
+   int x=getPaddingLeft();
+   child.layout(x,y,x+child.getMeasuredWidth(),y+child.getMeasuredHeight());
+  }
+ }
+
  void render(String s){status.setText(s); power.setEnabled(ch!=null&&!busy); String room=last==null||last?"Living Room":"Bedroom"; String subtitle=last==null||last?"Connected to Bedroom":"Connected to Living Room"; android.text.SpannableString label=new android.text.SpannableString(room+"\n"+subtitle); label.setSpan(new android.text.style.RelativeSizeSpan(0.65f),room.length()+1,label.length(),0); power.setText(label); power.setTextColor(Color.WHITE); power.setBackgroundTintList(android.content.res.ColorStateList.valueOf(last==null?0xff555555:last?0xff167347:0xff993333)); connect.setText(gatt==null?"Find Bluetooth relay":"Disconnect"); connect.setEnabled(!scanning); }
  boolean permitted(){return checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED&&checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
  void scan(){if(!permitted()){requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_SCAN,android.Manifest.permission.BLUETOOTH_CONNECT},1);return;} if(adapter==null||!adapter.isEnabled()){render("Enable Bluetooth first");return;} scanner=adapter.getBluetoothLeScanner(); if(scanner==null)return; devices.clear(); scanning=true; render("Scanning for 6 seconds…"); try{scanner.startScan(scanCallback);h.postDelayed(()->{if(!scanning)return;stopScan();choose();},6000);}catch(Exception e){stopScan();render("Scan failed");}}

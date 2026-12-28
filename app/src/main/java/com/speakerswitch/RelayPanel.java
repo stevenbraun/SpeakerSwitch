@@ -275,7 +275,7 @@ final class RelayPanel {
     private void sent() {
         handler.removeCallbacks(timeout);
         busy = false;
-        render((desired ? "ON" : "OFF") + " command sent (relay state not verified).");
+        render((desired ? "ON" : "OFF") + " command sent");
     }
     private void fail(String message) {
         close();
