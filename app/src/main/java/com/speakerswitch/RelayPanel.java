@@ -57,12 +57,12 @@ final class RelayPanel {
         connect.setOnClickListener(v -> {
             if (device != null) {
                 close();
-                render("Disconnected; state unknown");
+                render("Disconnected");
             } else find();
         });
         on.setOnClickListener(v -> send(true));
         off.setOnClickListener(v -> send(false));
-        render("Disconnected; state unknown");
+        render("Disconnected");
     }
 
     boolean usesDevice(BluetoothDevice d) {
