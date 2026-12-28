@@ -2,6 +2,9 @@ package com.speakerswitch;
 import android.app.*; import android.os.*; import android.bluetooth.*; import android.bluetooth.le.*; import android.content.pm.PackageManager; import android.graphics.Color; import android.view.*; import android.widget.*; import java.util.*;
 public class MainActivity extends Activity {
  final Handler h=new Handler(Looper.getMainLooper());
+ static final String ADDRESS_PREFS="relay_addresses", ROOM_ADDRESS="dsd_tech_address";
+ private String rememberedRoomAddress="";
+ private final Runnable scanDeadline=()->{if(this.scanning){stopScan();choose();}};
  final UUID service=UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb"), characteristic=UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb");
  BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target; Boolean last=null; int channel; TextView status; Button power,connect; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
  final Runnable timeout=()->fail("Bluetooth operation timed out; relay state unknown");
@@ -98,13 +101,63 @@ public class MainActivity extends Activity {
 
  void render(String s){status.setText(s); power.setEnabled(ch!=null&&!busy); String room=last==null||last?"Living Room":"Bedroom"; String subtitle=last==null||last?"Connected to Bedroom":"Connected to Living Room"; android.text.SpannableString label=new android.text.SpannableString(room+"\n"+subtitle); label.setSpan(new android.text.style.RelativeSizeSpan(0.65f),room.length()+1,label.length(),0); power.setText(label); power.setTextColor(Color.WHITE); power.setBackgroundTintList(android.content.res.ColorStateList.valueOf(last==null?0xff555555:last?0xff167347:0xff993333)); connect.setText(gatt==null?"Connect DSD Tech":"Disconnect"); connect.setEnabled(!scanning); }
  boolean permitted(){return checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED&&checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
- void scan(){if(!permitted()){requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_SCAN,android.Manifest.permission.BLUETOOTH_CONNECT},1);return;} if(adapter==null||!adapter.isEnabled()){render("Enable Bluetooth first");return;} scanner=adapter.getBluetoothLeScanner(); if(scanner==null)return; devices.clear(); scanning=true; render("Scanning for 6 seconds…"); try{scanner.startScan(scanCallback);h.postDelayed(()->{if(!scanning)return;stopScan();choose();},6000);}catch(Exception e){stopScan();render("Scan failed");}}
- @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==RelayPanel.PERMISSION_REQUEST){relayPanel.onPermissionResult();return;} if(r!=1)return; if(permitted())scan();else render("Nearby devices permission required");}
- final ScanCallback scanCallback=new ScanCallback(){public void onScanResult(int t,ScanResult r){h.post(()->{if(scanning)devices.put(r.getDevice().getAddress(),r.getDevice());});} public void onScanFailed(int e){h.post(()->{stopScan();render("Scan failed: "+e);});}};
- void stopScan(){if(scanning&&scanner!=null&&permitted())try{scanner.stopScan(scanCallback);}catch(Exception ignored){} scanning=false;}
- void choose(){render("Disconnected; state unknown"); ArrayList<BluetoothDevice> list=new ArrayList<>(devices.values()); if(list.isEmpty()){render("No devices found");return;} String[] names=new String[list.size()]; for(int i=0;i<names.length;i++){BluetoothDevice d=list.get(i);names[i]=(d.getName()==null?"Unknown":d.getName())+"\n"+d.getAddress();} new AlertDialog.Builder(this).setTitle("Choose your DSD TECH relay").setItems(names,(d,i)->link(list.get(i))).setNegativeButton("Cancel",null).show();}
- void link(BluetoothDevice d){if(relayPanel.usesDevice(d)){render("Device is assigned to the system relay; select the four-channel relay");return;} try{gatt=d.connectGatt(this,false,callback,BluetoothDevice.TRANSPORT_LE);render("Connecting…");h.postDelayed(timeout,15000);}catch(Exception e){fail("Connection failed");}}
- final BluetoothGattCallback callback=new BluetoothGattCallback(){public void onConnectionStateChange(BluetoothGatt g,int s,int n){h.post(()->{if(g!=gatt)return;if(s!=0||n==BluetoothProfile.STATE_DISCONNECTED){fail("Disconnected; state unknown");return;}if(n==BluetoothProfile.STATE_CONNECTED){if(!g.discoverServices())fail("Service discovery failed");}});} public void onServicesDiscovered(BluetoothGatt g,int s){h.post(()->{if(g!=gatt)return;h.removeCallbacks(timeout);BluetoothGattService svc=g.getService(service);ch=svc==null?null:svc.getCharacteristic(characteristic);if(s!=0||ch==null||(ch.getProperties()&12)==0){fail("Expected BLE write service not found");return;}render("Connected. State unknown; first tap turns all OFF.");});} public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int s){h.post(()->{if(g!=gatt||!busy||c!=ch||(ch.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)==0)return;h.removeCallbacks(timeout);if(s!=0){fail("Write failed; some relays may have changed");return;}channel++;h.postDelayed(()->{if(busy&&g==gatt)send();},120);});}};
+ void scan(){
+  if(!permitted()){requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_SCAN,android.Manifest.permission.BLUETOOTH_CONNECT},1);return;}
+  if(adapter==null||!adapter.isEnabled()){render("Enable Bluetooth first");return;}
+  if(scanning||gatt!=null)return;
+  rememberedRoomAddress=getSharedPreferences(ADDRESS_PREFS,MODE_PRIVATE).getString(ROOM_ADDRESS,"");
+  scanner=adapter.getBluetoothLeScanner();
+  if(scanner==null){render("BLE scanner unavailable");return;}
+  devices.clear();
+  scanning=true;
+  render("Looking for DSD Tech…");
+  try{
+   scanner.startScan(scanCallback);
+   h.postDelayed(scanDeadline,6000);
+  }catch(Exception e){stopScan();render("DSD Tech scan failed");}
+ }
+ @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){
+  super.onRequestPermissionsResult(r,p,g);
+  if(r==RelayPanel.PERMISSION_REQUEST){relayPanel.onPermissionResult();return;}
+  if(r!=1)return;
+  if(permitted())scan();else render("Nearby devices permission required");
+ }
+ final ScanCallback scanCallback=new ScanCallback(){
+  @Override public void onScanResult(int t,ScanResult r){
+   h.post(()->{
+    if(!scanning||isDestroyed())return;
+    BluetoothDevice d=r.getDevice();
+    if(relayPanel.usesDevice(d))return;
+    try{
+     String address=d.getAddress();
+     // A previously successful address takes priority, even if the module omits its name.
+     if(!rememberedRoomAddress.isEmpty()&&rememberedRoomAddress.equalsIgnoreCase(address)){
+      stopScan();link(d);return;
+     }
+     String advertised=r.getScanRecord()==null?null:r.getScanRecord().getDeviceName();
+     if(RelayNames.matches("DSD Tech",advertised,d.getName(),d.getAlias()))
+      devices.put(address,d);
+    }catch(Exception e){stopScan();render("Unable to identify DSD Tech; check Bluetooth permission");}
+   });
+  }
+  @Override public void onScanFailed(int e){
+   h.post(()->{if(scanning){stopScan();render("DSD Tech scan failed: "+e);}});
+  }
+ };
+ void stopScan(){
+  h.removeCallbacks(scanDeadline);
+  boolean wasScanning=scanning;
+  scanning=false;
+  if(wasScanning&&scanner!=null&&permitted())try{scanner.stopScan(scanCallback);}catch(Exception ignored){}
+  scanner=null;
+ }
+ void choose(){
+  if(devices.size()==1){link(devices.values().iterator().next());return;}
+  if(devices.isEmpty())render("DSD Tech not found; check its power and Bluetooth name");
+  else render("More than one DSD Tech found; turn off the other relay and retry");
+ }
+ void link(BluetoothDevice d){if(relayPanel.usesDevice(d)){render("Device is assigned to the system relay; DSD Tech must be separate");return;} try{gatt=d.connectGatt(this,false,callback,BluetoothDevice.TRANSPORT_LE);render("Connecting…");h.postDelayed(timeout,15000);}catch(Exception e){fail("Connection failed");}}
+ final BluetoothGattCallback callback=new BluetoothGattCallback(){public void onConnectionStateChange(BluetoothGatt g,int s,int n){h.post(()->{if(g!=gatt)return;if(s!=0||n==BluetoothProfile.STATE_DISCONNECTED){fail("Disconnected; state unknown");return;}if(n==BluetoothProfile.STATE_CONNECTED){if(!g.discoverServices())fail("Service discovery failed");}});} public void onServicesDiscovered(BluetoothGatt g,int s){h.post(()->{if(g!=gatt)return;h.removeCallbacks(timeout);BluetoothGattService svc=g.getService(service);ch=svc==null?null:svc.getCharacteristic(characteristic);if(s!=0||ch==null||(ch.getProperties()&12)==0){fail("Expected BLE write service not found");return;}getSharedPreferences(ADDRESS_PREFS,MODE_PRIVATE).edit().putString(ROOM_ADDRESS,g.getDevice().getAddress()).apply();render("Connected. State unknown; first tap turns all OFF.");});} public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int s){h.post(()->{if(g!=gatt||!busy||c!=ch||(ch.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)==0)return;h.removeCallbacks(timeout);if(s!=0){fail("Write failed; some relays may have changed");return;}channel++;h.postDelayed(()->{if(busy&&g==gatt)send();},120);});}};
  void startBatch(){if(ch==null||busy)return;target=last!=null&&!last;last=null;busy=true;channel=1;render("Sending four commands…");send();}
  void send(){if(channel>4){busy=false;last=target;render(target?"All ON commands sent (unverified)":"All OFF commands sent (unverified)");return;}if(gatt==null||ch==null){fail("Disconnected; relay state unknown");return;}int s=target?1:0;byte[] packet={(byte)0xa0,(byte)channel,(byte)s,(byte)(0xa0+channel+s)};final boolean response=(ch.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)!=0;final int type=response?BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT:BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;try{boolean ok;if(Build.VERSION.SDK_INT>=33)ok=gatt.writeCharacteristic(ch,packet,type)==BluetoothStatusCodes.SUCCESS;else{ch.setWriteType(type);ch.setValue(packet);ok=gatt.writeCharacteristic(ch);}if(!ok){fail("Write rejected; relay state unknown");return;}h.removeCallbacks(timeout);if(response)h.postDelayed(timeout,5000);else{channel++;h.postDelayed(()->{if(busy)send();},250);}}catch(Exception e){fail("Write error; relay state unknown");}}
  void fail(String s){closeLink();render(s);} void closeLink(){h.removeCallbacks(timeout);busy=false;last=null;ch=null;BluetoothGatt old=gatt;gatt=null;if(old!=null)try{old.disconnect();old.close();}catch(Exception ignored){}}

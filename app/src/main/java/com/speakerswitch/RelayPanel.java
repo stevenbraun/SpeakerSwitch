@@ -1,7 +1,6 @@
 package com.speakerswitch;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothSocket;
 import android.content.pm.PackageManager;
@@ -11,7 +10,6 @@ import android.widget.*;
 import android.view.Gravity;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.UUID;
 
 final class RelayPanel {
@@ -91,12 +89,7 @@ final class RelayPanel {
         else render("Nearby devices permission is required.");
     }
 
-    private static String displayName(BluetoothDevice d) {
-        String alias = d.getAlias();
-        String name = d.getName();
-        if (alias != null && !alias.isEmpty()) return alias;
-        return name != null && !name.isEmpty() ? name : "Unknown device";
-    }
+    private static final String SYSTEM_ADDRESS = "jdy_31_spp_address";
 
     private void find() {
         if (!permitted()) {
@@ -108,28 +101,22 @@ final class RelayPanel {
             return;
         }
         try {
-            ArrayList<BluetoothDevice> paired = new ArrayList<>();
+            String remembered = a.getSharedPreferences(MainActivity.ADDRESS_PREFS, 0)
+                    .getString(SYSTEM_ADDRESS, "");
+            ArrayList<BluetoothDevice> matches = new ArrayList<>();
+            BluetoothDevice saved = null;
             for (BluetoothDevice d : a.adapter.getBondedDevices()) {
-                if (!isMainRelay(d) && d.getType() != BluetoothDevice.DEVICE_TYPE_LE) paired.add(d);
+                if (isMainRelay(d) || d.getType() == BluetoothDevice.DEVICE_TYPE_LE) continue;
+                if (!remembered.isEmpty() && remembered.equalsIgnoreCase(d.getAddress())) saved = d;
+                if (RelayNames.matches("JDY-31-SPP", d.getName(), d.getAlias())) matches.add(d);
             }
-            if (paired.isEmpty()) {
-                render("No paired Bluetooth serial devices. Pair the system relay in Bluetooth settings.");
-                return;
-            }
-            paired.sort(Comparator.comparing(RelayPanel::displayName, String.CASE_INSENSITIVE_ORDER)
-                    .thenComparing(BluetoothDevice::getAddress));
-            String[] names = new String[paired.size()];
-            for (int i = 0; i < names.length; i++) {
-                BluetoothDevice d = paired.get(i);
-                names[i] = displayName(d) + "\n" + d.getAddress();
-            }
-            new AlertDialog.Builder(a)
-                    .setTitle("Paired Bluetooth devices")
-                    .setItems(names, (dialog, which) -> link(paired.get(which)))
-                    .setNegativeButton("Cancel", null)
-                    .show();
+            if (saved != null) link(saved);
+            else if (matches.size() == 1) link(matches.get(0));
+            else if (matches.isEmpty())
+                render("JDY-31-SPP not paired. Check its name in Android Bluetooth settings.");
+            else render("More than one JDY-31-SPP paired; unpair the unused device and retry.");
         } catch (Exception e) {
-            fail("Could not list paired Bluetooth devices.");
+            fail("Could not connect to paired JDY-31-SPP.");
         }
     }
 
@@ -154,6 +141,8 @@ final class RelayPanel {
                     else {
                         handler.removeCallbacks(timeout);
                         ready = true;
+                        a.getSharedPreferences(MainActivity.ADDRESS_PREFS, 0).edit()
+                                .putString(SYSTEM_ADDRESS, d.getAddress()).apply();
                         render("Connected; relay state unknown.");
                     }
                 });
