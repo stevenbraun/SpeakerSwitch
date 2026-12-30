@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
   }
  }
 
- void render(String s){status.setText(s); power.setEnabled(ch!=null&&!busy); String room=last==null||last?"Living Room":"Bedroom"; String subtitle=last==null||last?"Connected to Bedroom":"Connected to Living Room"; android.text.SpannableString label=new android.text.SpannableString(room+"\n"+subtitle); label.setSpan(new android.text.style.RelativeSizeSpan(0.65f),room.length()+1,label.length(),0); power.setText(label); connect.setText(gatt==null?"Connect DSD Tech":"Disconnect"); connect.setEnabled(!scanning&&!initializing); }
+ void render(String s){status.setText(s); power.setEnabled(ch!=null&&!busy); String room=last==null||last?"Living Room":"Bedroom"; String subtitle=last==null||last?"Connected to Bedroom":"Connected to Living Room"; android.text.SpannableString label=new android.text.SpannableString(room+"\n"+subtitle); label.setSpan(new android.text.style.RelativeSizeSpan(0.65f),room.length()+1,label.length(),0); power.setText(label); connect.setText(gatt==null?"Connect DSD Tech Speaker":"Disconnect"); connect.setEnabled(!scanning&&!initializing); }
  boolean permitted(){return checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED&&checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
  void scan(){
   if(!permitted()){requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_SCAN,android.Manifest.permission.BLUETOOTH_CONNECT},1);return;}
