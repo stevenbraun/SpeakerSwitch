@@ -1,10 +1,9 @@
 # House Stereo 3.0
 
-Android Bluetooth four-channel speaker relay controller, with an independently connected LC Technology single-channel relay for system power.
+Android BLE controller for independently connected DSD Tech system power and four-channel speaker relays.
 
-- Pair the JDY-31-SPP Bluetooth Classic serial relay in Android Bluetooth settings first. Tap **Connect JDY-31-SPP**. After Nearby Devices permission is granted, the app finds the uniquely named paired device and opens its serial connection. No device selection or BLE scan is used for system power.
-- Tap **Connect DSD Tech**. The app scans for the named four-channel BLE device, accepts a unique match, and checks its FFE0/FFE1 write service. No selection dialog is shown.
-- The app remembers each device's address privately on the phone only after successful connection. A remembered DSD Tech address can be recognized immediately in the BLE scan even if the advertisement does not include its name. If a remembered address is absent, the app looks for a unique matching name. Device names are matched case-insensitively, ignoring spaces, dashes and punctuation.
-- Connection buttons become Disconnect (or Disconnect System Relay). No relay command is sent just by connecting.
-- System On / System Off send raw bytes A0 01 01 A2 / A0 01 00 A1. The room selector retains the four-channel commands and behavior.
-- Command delivery is not physical relay-state feedback. Verify actual operation.
+- Tap **Connect DSD Tech System** to connect the system power relay at Bluetooth address `C8:47:81:06:E1:BF`. Grant Nearby Devices permission if prompted. The app finds this exact address via BLE and checks the FFE0/FFE1 write service. No classic Bluetooth pairing or device selection is needed.
+- Tap **Connect DSD Tech** for the four-channel room relay. The scan excludes the reserved system relay address at all times, including when it is disconnected. The app remembers the room relay address after successful service discovery, or selects a unique DSD Tech name (ignoring case and punctuation).
+- System On / System Off send the existing channel-one command bytes A0 01 01 A2 / A0 01 00 A1 using BLE GATT characteristic writes. Connecting the system relay does not send any power command.
+- The room relay still runs four ON commands, pauses 500 ms, then sends four OFF commands after every successful connection. Normal Bedroom/Living Room switching resumes when initialization completes.
+- Connection buttons disconnect the respective independent relay. Command delivery is not physical relay-state feedback; verify actual operation.

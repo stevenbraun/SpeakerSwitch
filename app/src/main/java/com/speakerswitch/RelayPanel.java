@@ -1,20 +1,22 @@
 package com.speakerswitch;
 
 import android.Manifest;
-import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothSocket;
+import android.bluetooth.*;
+import android.bluetooth.le.*;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.widget.*;
 import android.view.Gravity;
-import java.io.IOException;
-import java.util.ArrayList;
+import android.widget.*;
+import java.util.Collections;
 import java.util.UUID;
 
 final class RelayPanel {
     static final int PERMISSION_REQUEST = 2;
-    private static final UUID SPP = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb");
+    static final String SYSTEM_ADDRESS = "C8:47:81:06:E1:BF";
+    private static final UUID SERVICE = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb");
+    private static final UUID CHARACTERISTIC = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb");
     private static final byte[] ON = {(byte)0xA0, 0x01, 0x01, (byte)0xA2};
     private static final byte[] OFF = {(byte)0xA0, 0x01, 0x00, (byte)0xA1};
 
@@ -22,11 +24,16 @@ final class RelayPanel {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Button connect, on, off;
     private final TextView status;
-    private BluetoothSocket socket;
-    private BluetoothDevice device;
-    private boolean ready, busy, desired, destroyed;
+    private BluetoothLeScanner scanner;
+    private ScanCallback activeScan;
+    private BluetoothGatt gatt;
+    private BluetoothGattCharacteristic ch;
+    private boolean scanning, ready, busy, desired, destroyed;
     private int generation;
     private final Runnable timeout = () -> fail("Bluetooth operation timed out; relay state unknown.");
+    private final Runnable scanTimeout = () -> {
+        if (scanning) fail("DSD Tech system relay not found; check its power.");
+    };
 
     RelayPanel(MainActivity activity, LinearLayout layout) {
         a = activity;
@@ -55,7 +62,7 @@ final class RelayPanel {
         connect.setAllCaps(false);
         layout.addView(connect, new LinearLayout.LayoutParams(-1, -2));
         connect.setOnClickListener(v -> {
-            if (device != null) {
+            if (gatt != null || scanning) {
                 close();
                 render("Disconnected");
             } else find();
@@ -65,35 +72,35 @@ final class RelayPanel {
         render("Disconnected");
     }
 
-    boolean usesDevice(BluetoothDevice d) {
-        return device != null && device.getAddress().equals(d.getAddress());
-    }
 
-    private boolean isMainRelay(BluetoothDevice d) {
-        return a.gatt != null && a.gatt.getDevice().getAddress().equals(d.getAddress());
+    // Reserve this address even while disconnected so the room selector can never use it.
+    boolean usesDevice(BluetoothDevice d) {
+        return d != null && SYSTEM_ADDRESS.equalsIgnoreCase(d.getAddress());
     }
 
     private void render(String message) {
         status.setText(message);
         on.setEnabled(ready && !busy);
         off.setEnabled(ready && !busy);
-        connect.setText(device != null ? "Disconnect System Relay" : "Connect JDY-31-SPP");
+        connect.setText(gatt != null || scanning ? "Disconnect System Relay" : "Connect DSD Tech System");
     }
 
     private boolean permitted() {
-        return a.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+        return a.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            && a.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
     }
 
     void onPermissionResult() {
+        if (destroyed) return;
         if (permitted()) find();
         else render("Nearby devices permission is required.");
     }
 
-    private static final String SYSTEM_ADDRESS = "jdy_31_spp_address";
-
     private void find() {
+        if (destroyed || scanning || gatt != null) return;
         if (!permitted()) {
-            a.requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, PERMISSION_REQUEST);
+            a.requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN,
+                Manifest.permission.BLUETOOTH_CONNECT}, PERMISSION_REQUEST);
             return;
         }
         if (a.adapter == null || !a.adapter.isEnabled()) {
@@ -101,79 +108,132 @@ final class RelayPanel {
             return;
         }
         try {
-            String remembered = a.getSharedPreferences(MainActivity.ADDRESS_PREFS, 0)
-                    .getString(SYSTEM_ADDRESS, "");
-            ArrayList<BluetoothDevice> matches = new ArrayList<>();
-            BluetoothDevice saved = null;
-            for (BluetoothDevice d : a.adapter.getBondedDevices()) {
-                if (isMainRelay(d) || d.getType() == BluetoothDevice.DEVICE_TYPE_LE) continue;
-                if (!remembered.isEmpty() && remembered.equalsIgnoreCase(d.getAddress())) saved = d;
-                if (RelayNames.matches("JDY-31-SPP", d.getName(), d.getAlias())) matches.add(d);
-            }
-            if (saved != null) link(saved);
-            else if (matches.size() == 1) link(matches.get(0));
-            else if (matches.isEmpty())
-                render("JDY-31-SPP not paired. Check its name in Android Bluetooth settings.");
-            else render("More than one JDY-31-SPP paired; unpair the unused device and retry.");
-        } catch (Exception e) {
-            fail("Could not connect to paired JDY-31-SPP.");
-        }
+            scanner = a.adapter.getBluetoothLeScanner();
+            if (scanner == null) { fail("BLE scanner unavailable."); return; }
+            final int token = ++generation;
+            scanning = true;
+            render("Looking for DSD Tech system relay…");
+            activeScan = new ScanCallback() {
+                @Override public void onScanResult(int type, ScanResult result) {
+                    handler.post(() -> {
+                        if (destroyed || !scanning || generation != token) return;
+                        BluetoothDevice device = result.getDevice();
+                        if (!usesDevice(device)) return;
+                        stopScan();
+                        link(device);
+                    });
+                }
+                @Override public void onScanFailed(int error) {
+                    handler.post(() -> {
+                        if (!destroyed && scanning && generation == token)
+                            fail("System relay BLE scan failed: " + error);
+                    });
+                }
+            };
+            // Match by address, not by advertised name. Use the discovered device
+            // object to preserve Android's BLE address-type information.
+            ScanSettings settings = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+            scanner.startScan(Collections.emptyList(), settings, activeScan);
+            handler.postDelayed(scanTimeout, 10000);
+        } catch (Exception e) { fail("Could not scan for DSD Tech system relay."); }
+    }
+
+    private void stopScan() {
+        handler.removeCallbacks(scanTimeout);
+        scanning = false;
+        BluetoothLeScanner s = scanner;
+        ScanCallback cb = activeScan;
+        scanner = null;
+        activeScan = null;
+        if (s != null && cb != null) try { s.stopScan(cb); } catch (Exception ignored) {}
     }
 
     private void link(BluetoothDevice d) {
-        if (isMainRelay(d)) { render("The system relay must be a separate paired device."); return; }
-        close();
-        device = d;
-        final int token = generation;
-        render("Connecting to JDY-31-SPP…");
-        handler.postDelayed(timeout, 15000);
+        if (!usesDevice(d) || destroyed) { fail("Unexpected system relay address."); return; }
+        if (a.gatt != null && usesDevice(a.gatt.getDevice())) {
+            fail("System and room relays must be separate devices.");
+            return;
+        }
         try {
-            BluetoothSocket s = d.createRfcommSocketToServiceRecord(SPP);
-            socket = s;
-            new Thread(() -> {
-                String error = null;
-                try { s.connect(); }
-                catch (Exception e) { error = "Serial connection failed. Check pairing and relay power."; }
-                final String message = error;
-                handler.post(() -> {
-                    if (destroyed || token != generation || s != socket) return;
-                    if (message != null) fail(message);
-                    else {
-                        handler.removeCallbacks(timeout);
-                        ready = true;
-                        a.getSharedPreferences(MainActivity.ADDRESS_PREFS, 0).edit()
-                                .putString(SYSTEM_ADDRESS, d.getAddress()).apply();
-                        render("Connected");
-                    }
-                });
-            }, "lc-relay-connect").start();
-        } catch (Exception e) { fail("Could not open relay connection."); }
+            gatt = d.connectGatt(a, false, callback, BluetoothDevice.TRANSPORT_LE);
+            if (gatt == null) { fail("Could not open system BLE connection."); return; }
+            render("Connecting to DSD Tech system relay…");
+            handler.postDelayed(timeout, 15000);
+        } catch (Exception e) { fail("Could not open system BLE connection."); }
     }
 
+    private final BluetoothGattCallback callback = new BluetoothGattCallback() {
+        @Override public void onConnectionStateChange(BluetoothGatt g, int result, int state) {
+            handler.post(() -> {
+                if (destroyed || g != gatt) return;
+                if (result != BluetoothGatt.GATT_SUCCESS || state == BluetoothProfile.STATE_DISCONNECTED) {
+                    fail("Disconnected");
+                    return;
+                }
+                if (state == BluetoothProfile.STATE_CONNECTED) {
+                    try {
+                        if (!g.discoverServices()) fail("System relay service discovery failed.");
+                    } catch (Exception e) { fail("System relay service discovery failed."); }
+                }
+            });
+        }
+        @Override public void onServicesDiscovered(BluetoothGatt g, int result) {
+            handler.post(() -> {
+                if (destroyed || g != gatt || ready) return;
+                BluetoothGattService service = g.getService(SERVICE);
+                BluetoothGattCharacteristic candidate = service == null ? null : service.getCharacteristic(CHARACTERISTIC);
+                if (result != BluetoothGatt.GATT_SUCCESS || candidate == null ||
+                    (candidate.getProperties() & (BluetoothGattCharacteristic.PROPERTY_WRITE |
+                        BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)) == 0) {
+                    fail("Expected system relay BLE write service not found.");
+                    return;
+                }
+                handler.removeCallbacks(timeout);
+                ch = candidate;
+                ready = true;
+                // Do not switch system power merely by connecting.
+                render("Connected");
+            });
+        }
+        @Override public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int result) {
+            handler.post(() -> {
+                if (destroyed || g != gatt || !busy || c != ch ||
+                    (ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) == 0) return;
+                if (result != BluetoothGatt.GATT_SUCCESS) fail("BLE write failed; relay state unknown.");
+                else completeWrite();
+            });
+        }
+    };
+
     private void send(boolean turnOn) {
-        if (!ready || busy || socket == null) return;
+        if (!ready || busy || gatt == null || ch == null) return;
         desired = turnOn;
         busy = true;
         final byte[] bytes = turnOn ? ON : OFF;
-        final int token = generation;
-        final BluetoothSocket s = socket;
+        final BluetoothGatt link = gatt;
+        final boolean response = (ch.getProperties() & BluetoothGattCharacteristic.PROPERTY_WRITE) != 0;
+        final int type = response ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
         render("Sending relay " + (turnOn ? "ON" : "OFF") + " command…");
-        handler.postDelayed(timeout, 5000);
-        new Thread(() -> {
-            String error = null;
-            try { s.getOutputStream().write(bytes); s.getOutputStream().flush(); }
-            catch (Exception e) { error = "Serial write failed; relay state unknown."; }
-            final String message = error;
-            handler.post(() -> {
-                if (destroyed || generation != token || s != socket) return;
-                if (message != null) fail(message);
-                else {
-                    handler.removeCallbacks(timeout);
-                    busy = false;
-                    render((desired ? "ON" : "OFF") + " command sent");
-                }
-            });
-        }, "lc-relay-write").start();
+        try {
+            boolean accepted;
+            if (Build.VERSION.SDK_INT >= 33) accepted = link.writeCharacteristic(ch, bytes, type) == BluetoothStatusCodes.SUCCESS;
+            else {
+                ch.setWriteType(type);
+                ch.setValue(bytes);
+                accepted = link.writeCharacteristic(ch);
+            }
+            if (!accepted) { fail("BLE write rejected; relay state unknown."); return; }
+            if (response) handler.postDelayed(timeout, 5000);
+            else handler.postDelayed(() -> {
+                if (!destroyed && link == gatt && busy) completeWrite();
+            }, 250);
+        } catch (Exception e) { fail("BLE write failed; relay state unknown."); }
+    }
+
+    private void completeWrite() {
+        handler.removeCallbacks(timeout);
+        busy = false;
+        render((desired ? "ON" : "OFF") + " command sent");
     }
 
     private void fail(String message) {
@@ -183,13 +243,17 @@ final class RelayPanel {
 
     private void close() {
         ++generation;
+        stopScan();
         handler.removeCallbacks(timeout);
         busy = false;
         ready = false;
-        device = null;
-        BluetoothSocket oldSocket = socket;
-        socket = null;
-        if (oldSocket != null) try { oldSocket.close(); } catch (IOException ignored) { }
+        ch = null;
+        BluetoothGatt old = gatt;
+        gatt = null;
+        if (old != null) {
+            try { old.disconnect(); } catch (Exception ignored) {}
+            try { old.close(); } catch (Exception ignored) {}
+        }
     }
 
     void destroy() {
