@@ -7,7 +7,7 @@ public class MainActivity extends Activity {
  private String rememberedRoomAddress="";
  private final Runnable scanDeadline=()->{if(this.scanning){stopScan();choose();}};
  final UUID service=UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb"), characteristic=UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb");
- BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target,initializing; Boolean last=null; int channel; TextView status; Button power,connect; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
+ BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target,initializing; Boolean last=null; int channel; TextView status; Button power; ConnectionButton connect; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
  final Runnable timeout=()->fail("Bluetooth operation timed out; relay state unknown");
  @Override public void onCreate(Bundle b) {
   super.onCreate(b);
@@ -58,7 +58,7 @@ public class MainActivity extends Activity {
   power.setAllCaps(false);
   power.setMinHeight(dp(100));
   rooms.addView(power,new LinearLayout.LayoutParams(-1,-2));
-  connect=new Button(this);
+  connect=new ConnectionButton(this);
   connect.setAllCaps(false);
   connect.setMinHeight(dp(48));
   rooms.addView(connect,new LinearLayout.LayoutParams(-1,-2));
@@ -80,6 +80,29 @@ public class MainActivity extends Activity {
   render("Disconnected");
  }
 
+ // Independent relay connections are unchanged; colors simply guide the next connection.
+ void updateSpeakerConnectionColor(){
+  if(connect!=null)connect.setHighlighted(relayPanel!=null&&relayPanel.isReady()&&ch==null);
+ }
+ static final class ConnectionButton extends Button {
+  private final android.graphics.drawable.GradientDrawable shape;
+  ConnectionButton(MainActivity activity){
+   super(activity);
+   int left=getPaddingLeft(),top=getPaddingTop(),right=getPaddingRight(),bottom=getPaddingBottom();
+   shape=new android.graphics.drawable.GradientDrawable();
+   shape.setCornerRadius(activity.dp(6));
+   setBackgroundTintList(null);
+   android.graphics.drawable.RippleDrawable ripple=new android.graphics.drawable.RippleDrawable(
+       android.content.res.ColorStateList.valueOf(0x33ffffff),shape,null);
+   setBackground(new android.graphics.drawable.InsetDrawable(ripple,activity.dp(4),activity.dp(6),activity.dp(4),activity.dp(6)));
+   setPadding(left,top,right,bottom);
+   setTextColor(0xffffffff);
+   setHighlighted(false);
+  }
+  void setHighlighted(boolean highlighted){
+   shape.setColor(highlighted?0xff167347:0xff555555);
+  }
+ }
  private void styleTitle(TextView title,int color){
   title.setText("House Stereo 3.0");
   title.setTextSize(40);
@@ -89,9 +112,9 @@ public class MainActivity extends Activity {
   title.setPadding(dp(4),dp(3),dp(4),dp(3));
  }
  private int titleOffset() {
-  // Android reports the physical vertical pixels per inch; fall back to 160dp if invalid.
+  // The title sits half an inch below its original position.
   float dpi=getResources().getDisplayMetrics().ydpi;
-  return Float.isFinite(dpi)&&dpi>0?Math.round(dpi):dp(160);
+  return Float.isFinite(dpi)&&dpi>0?Math.round(dpi*0.5f):dp(80);
  }
  private int dp(float size) { return Math.round(size*getResources().getDisplayMetrics().density); }
 
@@ -130,7 +153,7 @@ public class MainActivity extends Activity {
   }
  }
 
- void render(String s){status.setText(s); power.setEnabled(ch!=null&&!busy); String room=last==null||last?"Living Room":"Bedroom"; String subtitle=last==null||last?"Connected to Bedroom":"Connected to Living Room"; android.text.SpannableString label=new android.text.SpannableString(room+"\n"+subtitle); label.setSpan(new android.text.style.RelativeSizeSpan(0.65f),room.length()+1,label.length(),0); power.setText(label); connect.setText(gatt==null?"Connect DSD Tech Speaker":"Disconnect"); connect.setEnabled(!scanning&&!initializing); }
+ void render(String s){status.setText(s); power.setEnabled(ch!=null&&!busy); String room=last==null||last?"Living Room":"Bedroom"; String subtitle=last==null||last?"Connected to Bedroom":"Connected to Living Room"; android.text.SpannableString label=new android.text.SpannableString(room+"\n"+subtitle); label.setSpan(new android.text.style.RelativeSizeSpan(0.65f),room.length()+1,label.length(),0); power.setText(label); connect.setText(gatt==null?"Connect DSD Tech Speaker":"Disconnect"); connect.setEnabled(!scanning&&!initializing); updateSpeakerConnectionColor(); }
  boolean permitted(){return checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED&&checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;}
  void scan(){
   if(!permitted()){requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_SCAN,android.Manifest.permission.BLUETOOTH_CONNECT},1);return;}
