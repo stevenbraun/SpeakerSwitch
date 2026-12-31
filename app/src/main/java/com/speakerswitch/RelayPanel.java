@@ -29,7 +29,7 @@ final class RelayPanel {
     private ScanCallback activeScan;
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic ch;
-    private boolean scanning, ready, busy, desired, destroyed;
+    private boolean scanning, ready, busy, desired, destroyed, powerWasConnected;
     private int generation;
     private final Runnable timeout = () -> fail("Bluetooth operation timed out; relay state unknown.");
     private final Runnable scanTimeout = () -> {
@@ -50,12 +50,10 @@ final class RelayPanel {
         layout.addView(status, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout buttons = new LinearLayout(a);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
-        on = new Button(a);
-        a.addBlackBorder(on);
+        on = new MainActivity.BorderedButton(a);
         on.setText("System On");
         on.setAllCaps(false);
-        off = new Button(a);
-        a.addBlackBorder(off);
+        off = new MainActivity.BorderedButton(a);
         off.setText("System Off");
         off.setAllCaps(false);
         buttons.addView(on, new LinearLayout.LayoutParams(0, -2, 1));
@@ -88,7 +86,7 @@ final class RelayPanel {
         on.setEnabled(ready && !busy);
         off.setEnabled(ready && !busy);
         connect.setText(gatt != null || scanning ? "Disconnect" : "Connect DSD Tech Power");
-        connect.setHighlighted(!ready);
+        connect.setHighlighted(!ready && !powerWasConnected);
         a.updateSpeakerConnectionColor();
     }
 
@@ -198,6 +196,7 @@ final class RelayPanel {
                 handler.removeCallbacks(timeout);
                 ch = candidate;
                 ready = true;
+                powerWasConnected = true;
                 // Do not switch system power merely by connecting.
                 render("Connected");
             });

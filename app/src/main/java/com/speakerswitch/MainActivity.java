@@ -7,7 +7,7 @@ public class MainActivity extends Activity {
  private String rememberedRoomAddress="";
  private final Runnable scanDeadline=()->{if(this.scanning){stopScan();choose();}};
  final UUID service=UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb"), characteristic=UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb");
- BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target,initializing; Boolean last=null; int channel; TextView status; Button power; ConnectionButton connect; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
+ BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target,initializing,speakerWasConnected; Boolean last=null; int channel; TextView status; Button power; ConnectionButton connect; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
  final Runnable timeout=()->fail("Bluetooth operation timed out; relay state unknown");
  @Override public void onCreate(Bundle b) {
   super.onCreate(b);
@@ -53,8 +53,7 @@ public class MainActivity extends Activity {
   status.setGravity(Gravity.CENTER);
   status.setMinHeight(dp(32));
   rooms.addView(status,new LinearLayout.LayoutParams(-1,-2));
-  power=new Button(this);
-  addBlackBorder(power);
+  power=new BorderedButton(this);
   power.setTextSize(24);
   power.setAllCaps(false);
   power.setMinHeight(dp(100));
@@ -83,34 +82,53 @@ public class MainActivity extends Activity {
 
  // Independent relay connections are unchanged; colors simply guide the next connection.
  void updateSpeakerConnectionColor(){
-  if(connect!=null)connect.setHighlighted(relayPanel!=null&&relayPanel.isReady()&&ch==null);
+  if(connect!=null)connect.setHighlighted(relayPanel!=null&&relayPanel.isReady()&&ch==null&&!speakerWasConnected);
  }
- // Keep the native button backgrounds and state colors, adding only a black edge.
- void addBlackBorder(Button button){
-  android.graphics.drawable.GradientDrawable edge=new android.graphics.drawable.GradientDrawable();
-  edge.setColor(0x00000000);
-  edge.setCornerRadius(dp(3));
-  edge.setStroke(dp(2),0xff000000);
-  button.setForeground(new android.graphics.drawable.InsetDrawable(edge,dp(4),dp(6),dp(4),dp(6)));
+ // Draw the edge ourselves so the Android theme cannot recolor or hide it.
+ static class BorderedButton extends Button {
+  final MainActivity activity;
+  final android.graphics.Paint edge=new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+  BorderedButton(MainActivity activity){
+   super(activity);
+   this.activity=activity;
+  }
+  final void drawButtonShape(android.graphics.Canvas canvas,int color,boolean filled){
+   float stroke=activity.dp(2),r=activity.dp(6);
+   float x=activity.dp(4)+stroke/2,y=activity.dp(6)+stroke/2;
+   if(getWidth()<=2*x||getHeight()<=2*y)return;
+   if(filled){
+    edge.setStyle(android.graphics.Paint.Style.FILL);
+    edge.setColor(color);
+    canvas.drawRoundRect(x,y,getWidth()-x,getHeight()-y,r,r,edge);
+   }
+   edge.setStyle(android.graphics.Paint.Style.STROKE);
+   edge.setStrokeWidth(stroke);
+   edge.setColor(0xff000000);
+   canvas.drawRoundRect(x,y,getWidth()-x,getHeight()-y,r,r,edge);
+  }
+  @Override protected void onDraw(android.graphics.Canvas canvas){
+   super.onDraw(canvas);
+   drawButtonShape(canvas,0,false);
+  }
  }
- static final class ConnectionButton extends Button {
-  private final android.graphics.drawable.GradientDrawable shape;
+ static final class ConnectionButton extends BorderedButton {
+  private boolean highlighted;
   ConnectionButton(MainActivity activity){
    super(activity);
    int left=getPaddingLeft(),top=getPaddingTop(),right=getPaddingRight(),bottom=getPaddingBottom();
-   shape=new android.graphics.drawable.GradientDrawable();
-   shape.setCornerRadius(activity.dp(6));
-   shape.setStroke(activity.dp(2),0xff000000);
    setBackgroundTintList(null);
-   android.graphics.drawable.RippleDrawable ripple=new android.graphics.drawable.RippleDrawable(
-       android.content.res.ColorStateList.valueOf(0x33ffffff),shape,null);
-   setBackground(new android.graphics.drawable.InsetDrawable(ripple,activity.dp(4),activity.dp(6),activity.dp(4),activity.dp(6)));
+   setBackground(null);
    setPadding(left,top,right,bottom);
    setTextColor(0xffffffff);
-   setHighlighted(false);
   }
   void setHighlighted(boolean highlighted){
-   shape.setColor(highlighted?0xff004b23:0xff555555);
+   this.highlighted=highlighted;
+   invalidate();
+  }
+  @Override protected void onDraw(android.graphics.Canvas canvas){
+   // An opaque solid fill and border, independent of native button tint, ripple or disabled state.
+   drawButtonShape(canvas,highlighted?0xff004b23:0xff555555,true);
+   super.onDraw(canvas);
   }
  }
  private void styleTitle(TextView title,int color){
@@ -221,7 +239,7 @@ public class MainActivity extends Activity {
   else render("More than one DSD Tech found; turn off the other relay and retry");
  }
  void link(BluetoothDevice d){if(relayPanel.usesDevice(d)){render("Device is assigned to the system relay; DSD Tech must be separate");return;} try{gatt=d.connectGatt(this,false,callback,BluetoothDevice.TRANSPORT_LE);render("Connecting…");h.postDelayed(timeout,15000);}catch(Exception e){fail("Connection failed");}}
- final BluetoothGattCallback callback=new BluetoothGattCallback(){public void onConnectionStateChange(BluetoothGatt g,int s,int n){h.post(()->{if(g!=gatt)return;if(s!=0||n==BluetoothProfile.STATE_DISCONNECTED){fail("Disconnected");return;}if(n==BluetoothProfile.STATE_CONNECTED){if(!g.discoverServices())fail("Service discovery failed");}});} public void onServicesDiscovered(BluetoothGatt g,int s){h.post(()->{if(g!=gatt||ch!=null)return;h.removeCallbacks(timeout);BluetoothGattService svc=g.getService(service);ch=svc==null?null:svc.getCharacteristic(characteristic);if(s!=0||ch==null||(ch.getProperties()&12)==0){fail("Expected BLE write service not found");return;}getSharedPreferences(ADDRESS_PREFS,MODE_PRIVATE).edit().putString(ROOM_ADDRESS,g.getDevice().getAddress()).apply();startInitialization();});} public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int s){h.post(()->{if(g!=gatt||!busy||c!=ch||(ch.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)==0)return;h.removeCallbacks(timeout);if(s!=0){fail("Write failed; some relays may have changed");return;}channel++;h.postDelayed(()->{if(busy&&g==gatt)send();},120);});}};
+ final BluetoothGattCallback callback=new BluetoothGattCallback(){public void onConnectionStateChange(BluetoothGatt g,int s,int n){h.post(()->{if(g!=gatt)return;if(s!=0||n==BluetoothProfile.STATE_DISCONNECTED){fail("Disconnected");return;}if(n==BluetoothProfile.STATE_CONNECTED){if(!g.discoverServices())fail("Service discovery failed");}});} public void onServicesDiscovered(BluetoothGatt g,int s){h.post(()->{if(g!=gatt||ch!=null)return;h.removeCallbacks(timeout);BluetoothGattService svc=g.getService(service);ch=svc==null?null:svc.getCharacteristic(characteristic);if(s!=0||ch==null||(ch.getProperties()&12)==0){fail("Expected BLE write service not found");return;}getSharedPreferences(ADDRESS_PREFS,MODE_PRIVATE).edit().putString(ROOM_ADDRESS,g.getDevice().getAddress()).apply();speakerWasConnected=true;startInitialization();});} public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int s){h.post(()->{if(g!=gatt||!busy||c!=ch||(ch.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)==0)return;h.removeCallbacks(timeout);if(s!=0){fail("Write failed; some relays may have changed");return;}channel++;h.postDelayed(()->{if(busy&&g==gatt)send();},120);});}};
  // Initialize all four relays on every successful DSD Tech connection.
  void startInitialization(){
   initializing=true;
