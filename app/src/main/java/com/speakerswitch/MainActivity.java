@@ -82,11 +82,16 @@ public class MainActivity extends Activity {
 
  private void styleTitle(TextView title,int color){
   title.setText("House Stereo 3.0");
-  title.setTextSize(32);
+  title.setTextSize(40);
   title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.ITALIC);
   title.setTextColor(color);
   title.setGravity(Gravity.CENTER);
   title.setPadding(dp(4),dp(3),dp(4),dp(3));
+ }
+ private int titleOffset() {
+  // Android reports the physical vertical pixels per inch; fall back to 160dp if invalid.
+  float dpi=getResources().getDisplayMetrics().ydpi;
+  return Float.isFinite(dpi)&&dpi>0?Math.round(dpi):dp(160);
  }
  private int dp(float size) { return Math.round(size*getResources().getDisplayMetrics().density); }
 
@@ -97,7 +102,7 @@ public class MainActivity extends Activity {
   @Override protected void onMeasure(int widthSpec,int heightSpec) {
    int width=MeasureSpec.getSize(widthSpec);
    int innerWidth=Math.max(0,width-getPaddingLeft()-getPaddingRight());
-   int needed=getPaddingTop()+getPaddingBottom()+2*dp(12);
+   int needed=getPaddingTop()+getPaddingBottom()+titleOffset()+2*dp(12);
    for(int i=0;i<getChildCount();i++) {
     View child=getChildAt(i);
     child.measure(MeasureSpec.makeMeasureSpec(innerWidth,MeasureSpec.EXACTLY),
@@ -109,13 +114,13 @@ public class MainActivity extends Activity {
   @Override protected void onLayout(boolean changed,int l,int t,int r,int b) {
    View title=getChildAt(0),system=getChildAt(1),rooms=getChildAt(2);
    int top=getPaddingTop(),bottom=getHeight()-getPaddingBottom();
-   int height=bottom-top,gap=dp(12);
+   int height=bottom-top,gap=dp(12),titleTop=top+titleOffset();
    int titleH=title.getMeasuredHeight(),systemH=system.getMeasuredHeight(),roomsH=rooms.getMeasuredHeight();
-   int systemTop=Math.max(top+titleH+gap,
+   int systemTop=Math.max(titleTop+titleH+gap,
        Math.min(top+height/3-systemH/2,bottom-roomsH-gap-systemH));
    int roomsTop=Math.max(systemTop+systemH+gap,
        Math.min(top+2*height/3-roomsH/2,bottom-roomsH));
-   place(title,top);
+   place(title,titleTop);
    place(system,systemTop);
    place(rooms,roomsTop);
   }
