@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
 
  // Independent relay connections are unchanged; colors simply guide the next connection.
  void updateSpeakerConnectionColor(){
-  if(connect!=null)connect.setHighlighted(relayPanel!=null&&relayPanel.isReady()&&ch==null&&!speakerWasConnected);
+  if(connect!=null)connect.setHighlighted(relayPanel!=null&&relayPanel.isSystemOnCommandSent()&&ch==null&&!speakerWasConnected);
  }
  // Draw the edge ourselves so the Android theme cannot recolor or hide it.
  static class BorderedButton extends Button {

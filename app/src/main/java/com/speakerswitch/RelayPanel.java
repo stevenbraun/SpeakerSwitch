@@ -29,7 +29,7 @@ final class RelayPanel {
     private ScanCallback activeScan;
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic ch;
-    private boolean scanning, ready, busy, desired, destroyed, powerWasConnected;
+    private boolean scanning, ready, busy, desired, destroyed, powerWasConnected, systemOnCommandSent;
     private int generation;
     private final Runnable timeout = () -> fail("Bluetooth operation timed out; relay state unknown.");
     private final Runnable scanTimeout = () -> {
@@ -79,7 +79,7 @@ final class RelayPanel {
         return d != null && SYSTEM_ADDRESS.equalsIgnoreCase(d.getAddress());
     }
 
-    boolean isReady() { return ready; }
+    boolean isSystemOnCommandSent() { return ready && systemOnCommandSent; }
 
     private void render(String message) {
         status.setText(message);
@@ -239,6 +239,7 @@ final class RelayPanel {
     private void completeWrite() {
         handler.removeCallbacks(timeout);
         busy = false;
+        systemOnCommandSent = desired;
         render((desired ? "ON" : "OFF") + " command sent");
     }
 
@@ -253,6 +254,7 @@ final class RelayPanel {
         handler.removeCallbacks(timeout);
         busy = false;
         ready = false;
+        systemOnCommandSent = false;
         ch = null;
         BluetoothGatt old = gatt;
         gatt = null;
