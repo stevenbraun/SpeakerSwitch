@@ -44,7 +44,7 @@ final class RelayPanel {
             if (keys.containsAlias("speaker_outlet_key")) keys.deleteEntry("speaker_outlet_key");
         } catch (Exception ignored) { }
         status = new TextView(a);
-        status.setTextColor(-1);
+        status.setTextColor(MainActivity.STATUS_COLOR);
         status.setGravity(Gravity.CENTER);
         layout.addView(status, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout buttons = new LinearLayout(a);

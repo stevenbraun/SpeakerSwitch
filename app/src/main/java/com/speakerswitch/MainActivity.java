@@ -1,6 +1,7 @@
 package com.speakerswitch;
 import android.app.*; import android.os.*; import android.bluetooth.*; import android.bluetooth.le.*; import android.content.pm.PackageManager; import android.view.*; import android.widget.*; import java.util.*;
 public class MainActivity extends Activity {
+ static final int SCREEN_COLOR=0xffadd8e6, STATUS_COLOR=0xff17324d;
  final Handler h=new Handler(Looper.getMainLooper());
  static final String ADDRESS_PREFS="relay_addresses", ROOM_ADDRESS="dsd_tech_address";
  private String rememberedRoomAddress="";
@@ -12,13 +13,30 @@ public class MainActivity extends Activity {
   super.onCreate(b);
   adapter=getSystemService(BluetoothManager.class).getAdapter();
   StereoLayout screen=new StereoLayout();
-  screen.setBackgroundColor(0xff101820);
+  screen.setBackgroundColor(SCREEN_COLOR);
   screen.setPadding(dp(16),dp(12),dp(16),dp(12));
-  TextView title=new TextView(this);
-  title.setText("House Stereo 3.0");
-  title.setTextSize(32);
-  title.setTextColor(-1);
-  title.setGravity(Gravity.CENTER);
+  FrameLayout title=new FrameLayout(this);
+  TextView outline=new TextView(this){
+   @Override protected void onDraw(android.graphics.Canvas canvas){
+    android.text.TextPaint p=getPaint();
+    android.graphics.Paint.Style prior=p.getStyle();
+    float priorWidth=p.getStrokeWidth();
+    android.graphics.Paint.Join priorJoin=p.getStrokeJoin();
+    p.setStyle(android.graphics.Paint.Style.STROKE);
+    p.setStrokeWidth(dp(3));
+    p.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+    super.onDraw(canvas);
+    p.setStyle(prior);
+    p.setStrokeWidth(priorWidth);
+    p.setStrokeJoin(priorJoin);
+   }
+  };
+  styleTitle(outline,0xffd00000);
+  outline.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  title.addView(outline,new FrameLayout.LayoutParams(-1,-2));
+  TextView titleFill=new TextView(this);
+  styleTitle(titleFill,0xffffffff);
+  title.addView(titleFill,new FrameLayout.LayoutParams(-1,-2));
   screen.addView(title,new ViewGroup.LayoutParams(-1,-2));
 
   LinearLayout system=new LinearLayout(this);
@@ -31,7 +49,7 @@ public class MainActivity extends Activity {
   rooms.setOrientation(LinearLayout.VERTICAL);
   rooms.setGravity(Gravity.CENTER_HORIZONTAL);
   status=new TextView(this);
-  status.setTextColor(-1);
+  status.setTextColor(STATUS_COLOR);
   status.setGravity(Gravity.CENTER);
   status.setMinHeight(dp(32));
   rooms.addView(status,new LinearLayout.LayoutParams(-1,-2));
@@ -48,7 +66,7 @@ public class MainActivity extends Activity {
 
   ScrollView scroll=new ScrollView(this);
   scroll.setFillViewport(true);
-  scroll.setBackgroundColor(0xff101820);
+  scroll.setBackgroundColor(SCREEN_COLOR);
   scroll.addView(screen,new ScrollView.LayoutParams(-1,-2));
   scroll.setOnApplyWindowInsetsListener((v,insets)->{
    android.graphics.Insets safe=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
@@ -62,6 +80,14 @@ public class MainActivity extends Activity {
   render("Disconnected");
  }
 
+ private void styleTitle(TextView title,int color){
+  title.setText("House Stereo 3.0");
+  title.setTextSize(32);
+  title.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.ITALIC);
+  title.setTextColor(color);
+  title.setGravity(Gravity.CENTER);
+  title.setPadding(dp(4),dp(3),dp(4),dp(3));
+ }
  private int dp(float size) { return Math.round(size*getResources().getDisplayMetrics().density); }
 
  // Position groups by the current usable viewport, not by a fixed phone resolution.
