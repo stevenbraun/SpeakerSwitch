@@ -51,9 +51,11 @@ final class RelayPanel {
         LinearLayout buttons = new LinearLayout(a);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         on = new Button(a);
+        a.addBlackBorder(on);
         on.setText("System On");
         on.setAllCaps(false);
         off = new Button(a);
+        a.addBlackBorder(off);
         off.setText("System Off");
         off.setAllCaps(false);
         buttons.addView(on, new LinearLayout.LayoutParams(0, -2, 1));

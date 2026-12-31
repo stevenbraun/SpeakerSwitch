@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
   status.setMinHeight(dp(32));
   rooms.addView(status,new LinearLayout.LayoutParams(-1,-2));
   power=new Button(this);
+  addBlackBorder(power);
   power.setTextSize(24);
   power.setAllCaps(false);
   power.setMinHeight(dp(100));
@@ -84,6 +85,14 @@ public class MainActivity extends Activity {
  void updateSpeakerConnectionColor(){
   if(connect!=null)connect.setHighlighted(relayPanel!=null&&relayPanel.isReady()&&ch==null);
  }
+ // Keep the native button backgrounds and state colors, adding only a black edge.
+ void addBlackBorder(Button button){
+  android.graphics.drawable.GradientDrawable edge=new android.graphics.drawable.GradientDrawable();
+  edge.setColor(0x00000000);
+  edge.setCornerRadius(dp(3));
+  edge.setStroke(dp(2),0xff000000);
+  button.setForeground(new android.graphics.drawable.InsetDrawable(edge,dp(4),dp(6),dp(4),dp(6)));
+ }
  static final class ConnectionButton extends Button {
   private final android.graphics.drawable.GradientDrawable shape;
   ConnectionButton(MainActivity activity){
@@ -91,6 +100,7 @@ public class MainActivity extends Activity {
    int left=getPaddingLeft(),top=getPaddingTop(),right=getPaddingRight(),bottom=getPaddingBottom();
    shape=new android.graphics.drawable.GradientDrawable();
    shape.setCornerRadius(activity.dp(6));
+   shape.setStroke(activity.dp(2),0xff000000);
    setBackgroundTintList(null);
    android.graphics.drawable.RippleDrawable ripple=new android.graphics.drawable.RippleDrawable(
        android.content.res.ColorStateList.valueOf(0x33ffffff),shape,null);
@@ -100,7 +110,7 @@ public class MainActivity extends Activity {
    setHighlighted(false);
   }
   void setHighlighted(boolean highlighted){
-   shape.setColor(highlighted?0xff167347:0xff555555);
+   shape.setColor(highlighted?0xff004b23:0xff555555);
   }
  }
  private void styleTitle(TextView title,int color){
