@@ -29,7 +29,7 @@ final class RelayPanel {
     private ScanCallback activeScan;
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic ch;
-    private boolean scanning, ready, busy, desired, destroyed, powerWasConnected, systemOnCommandSent;
+    private boolean scanning, ready, busy, desired, destroyed, systemOnCommandSent;
     private int generation;
     private final Runnable timeout = () -> fail("Bluetooth operation timed out; relay state unknown.");
     private final Runnable scanTimeout = () -> {
@@ -88,7 +88,7 @@ final class RelayPanel {
         on.setConnectedHighlight(ready);
         off.setConnectedHighlight(ready);
         connect.setText(gatt != null || scanning ? "Disconnect" : "Connect DSD Tech Power");
-        connect.setHighlighted(!ready && !powerWasConnected);
+        connect.setHighlighted(!ready);
         a.updateSpeakerConnectionColor();
     }
 
@@ -198,7 +198,6 @@ final class RelayPanel {
                 handler.removeCallbacks(timeout);
                 ch = candidate;
                 ready = true;
-                powerWasConnected = true;
                 // Do not switch system power merely by connecting.
                 render("Connected");
             });
