@@ -22,7 +22,7 @@ final class RelayPanel {
 
     private final MainActivity a;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Button on, off;
+    private final MainActivity.BorderedButton on, off;
     private final MainActivity.ConnectionButton connect;
     private final TextView status;
     private BluetoothLeScanner scanner;
@@ -85,6 +85,8 @@ final class RelayPanel {
         status.setText(message);
         on.setEnabled(ready && !busy);
         off.setEnabled(ready && !busy);
+        on.setConnectedHighlight(ready);
+        off.setConnectedHighlight(ready);
         connect.setText(gatt != null || scanning ? "Disconnect" : "Connect DSD Tech Power");
         connect.setHighlighted(!ready && !powerWasConnected);
         a.updateSpeakerConnectionColor();
