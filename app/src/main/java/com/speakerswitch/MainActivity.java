@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
   float dpi=getResources().getDisplayMetrics().ydpi;
   return Float.isFinite(dpi)&&dpi>0?Math.round(dpi*0.5f):dp(80);
  }
- private int dp(float size) { return Math.round(size*getResources().getDisplayMetrics().density); }
+ int dp(float size) { return Math.round(size*getResources().getDisplayMetrics().density); }
 
  // Position groups by the current usable viewport, not by a fixed phone resolution.
  // If text scaling, a short display, or landscape needs more room, allow scrolling.
@@ -281,7 +281,7 @@ public class MainActivity extends Activity {
   initializing=false;
   busy=false;
   last=target;
-  render(target?"All ON commands sent":"All OFF commands sent");
+  render(target?"Speaker Relay On":"Speaker Relay Off");
  }
  void send(){
   if(gatt==null||ch==null){fail("Disconnected");return;}

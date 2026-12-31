@@ -25,6 +25,7 @@ final class RelayPanel {
     private final MainActivity.BorderedButton on, off;
     private final MainActivity.ConnectionButton connect;
     private final TextView status;
+    private final android.graphics.drawable.GradientDrawable systemStatusBorder;
     private BluetoothLeScanner scanner;
     private ScanCallback activeScan;
     private BluetoothGatt gatt;
@@ -47,7 +48,13 @@ final class RelayPanel {
         status = new TextView(a);
         status.setTextColor(MainActivity.STATUS_COLOR);
         status.setGravity(Gravity.CENTER);
-        layout.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        status.setMinHeight(a.dp(32));
+        status.setPadding(a.dp(10),0,a.dp(10),0);
+        systemStatusBorder=new android.graphics.drawable.GradientDrawable();
+        systemStatusBorder.setColor(0x00000000);
+        systemStatusBorder.setCornerRadius(a.dp(3));
+        systemStatusBorder.setStroke(a.dp(2),0xff000000);
+        layout.addView(status, new LinearLayout.LayoutParams(-2, -2));
         LinearLayout buttons = new LinearLayout(a);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         on = new MainActivity.BorderedButton(a);
@@ -83,6 +90,8 @@ final class RelayPanel {
 
     private void render(String message) {
         status.setText(message);
+        status.setBackground("System ON".equals(message)||"System OFF".equals(message)?systemStatusBorder:null);
+        status.setPadding(a.dp(10),0,a.dp(10),0);
         on.setEnabled(ready && !busy);
         off.setEnabled(ready && !busy);
         on.setConnectedHighlight(ready);
@@ -241,7 +250,7 @@ final class RelayPanel {
         handler.removeCallbacks(timeout);
         busy = false;
         systemOnCommandSent = desired;
-        render((desired ? "ON" : "OFF") + " command sent");
+        render(desired ? "System ON" : "System OFF");
     }
 
     private void fail(String message) {
