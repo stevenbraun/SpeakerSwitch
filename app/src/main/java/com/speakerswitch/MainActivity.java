@@ -7,7 +7,7 @@ public class MainActivity extends Activity {
  private String rememberedRoomAddress="";
  private final Runnable scanDeadline=()->{if(this.scanning){stopScan();choose();}};
  final UUID service=UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb"), characteristic=UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb");
- BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target,initializing,speakerWasConnected; Boolean last=null; int channel; TextView status; BorderedButton power; ConnectionButton connect; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
+ BluetoothAdapter adapter; BluetoothGatt gatt; BluetoothGattCharacteristic ch; BluetoothLeScanner scanner; boolean scanning,busy,target,initializing; Boolean last=null; int channel; TextView status; BorderedButton power; ConnectionButton connect; RelayPanel relayPanel; final LinkedHashMap<String,BluetoothDevice> devices=new LinkedHashMap<>();
  final Runnable timeout=()->fail("Bluetooth operation timed out; relay state unknown");
  @Override public void onCreate(Bundle b) {
   super.onCreate(b);
@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
 
  // Independent relay connections are unchanged; colors simply guide the next connection.
  void updateSpeakerConnectionColor(){
-  if(connect!=null)connect.setHighlighted(relayPanel!=null&&relayPanel.isSystemOnCommandSent()&&ch==null&&!speakerWasConnected);
+  if(connect!=null)connect.setHighlighted(relayPanel!=null&&relayPanel.isSystemOnCommandSent()&&ch==null);
  }
  // Draw the edge ourselves so the Android theme cannot recolor or hide it.
  static class BorderedButton extends Button {
@@ -248,7 +248,7 @@ public class MainActivity extends Activity {
   else render("More than one DSD Tech found; turn off the other relay and retry");
  }
  void link(BluetoothDevice d){if(relayPanel.usesDevice(d)){render("Device is assigned to the system relay; DSD Tech must be separate");return;} try{gatt=d.connectGatt(this,false,callback,BluetoothDevice.TRANSPORT_LE);render("Connecting…");h.postDelayed(timeout,15000);}catch(Exception e){fail("Connection failed");}}
- final BluetoothGattCallback callback=new BluetoothGattCallback(){public void onConnectionStateChange(BluetoothGatt g,int s,int n){h.post(()->{if(g!=gatt)return;if(s!=0||n==BluetoothProfile.STATE_DISCONNECTED){fail("Disconnected");return;}if(n==BluetoothProfile.STATE_CONNECTED){if(!g.discoverServices())fail("Service discovery failed");}});} public void onServicesDiscovered(BluetoothGatt g,int s){h.post(()->{if(g!=gatt||ch!=null)return;h.removeCallbacks(timeout);BluetoothGattService svc=g.getService(service);ch=svc==null?null:svc.getCharacteristic(characteristic);if(s!=0||ch==null||(ch.getProperties()&12)==0){fail("Expected BLE write service not found");return;}getSharedPreferences(ADDRESS_PREFS,MODE_PRIVATE).edit().putString(ROOM_ADDRESS,g.getDevice().getAddress()).apply();speakerWasConnected=true;startInitialization();});} public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int s){h.post(()->{if(g!=gatt||!busy||c!=ch||(ch.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)==0)return;h.removeCallbacks(timeout);if(s!=0){fail("Write failed; some relays may have changed");return;}channel++;h.postDelayed(()->{if(busy&&g==gatt)send();},120);});}};
+ final BluetoothGattCallback callback=new BluetoothGattCallback(){public void onConnectionStateChange(BluetoothGatt g,int s,int n){h.post(()->{if(g!=gatt)return;if(s!=0||n==BluetoothProfile.STATE_DISCONNECTED){fail("Disconnected");return;}if(n==BluetoothProfile.STATE_CONNECTED){if(!g.discoverServices())fail("Service discovery failed");}});} public void onServicesDiscovered(BluetoothGatt g,int s){h.post(()->{if(g!=gatt||ch!=null)return;h.removeCallbacks(timeout);BluetoothGattService svc=g.getService(service);ch=svc==null?null:svc.getCharacteristic(characteristic);if(s!=0||ch==null||(ch.getProperties()&12)==0){fail("Expected BLE write service not found");return;}getSharedPreferences(ADDRESS_PREFS,MODE_PRIVATE).edit().putString(ROOM_ADDRESS,g.getDevice().getAddress()).apply();startInitialization();});} public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int s){h.post(()->{if(g!=gatt||!busy||c!=ch||(ch.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)==0)return;h.removeCallbacks(timeout);if(s!=0){fail("Write failed; some relays may have changed");return;}channel++;h.postDelayed(()->{if(busy&&g==gatt)send();},120);});}};
  // Initialize all four relays on every successful DSD Tech connection.
  void startInitialization(){
   initializing=true;
